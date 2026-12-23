@@ -1,0 +1,140 @@
+#!VECT
+# Run beside site.rune. Only the configured output subtree is replaced.
+source = file.read("site.rune")
+config = rune.parse(source).sections.find(s => s.kind == "Site").kv
+size = config.page_size
+if !size or size < 1 or floor(size) !== size:
+    fail("Set a positive integer page_size in @Site")
+base = regex_replace(config.url, "/+$", "") + "/"
+parts = regex_match(base, "^https?://[^/?# ]+(/[^?# ]*)$")
+if !parts:
+    fail("Expected an absolute HTTP(S) site URL")
+root = parts[1]
+style = rune.css(source, config.style)
+clock = now()
+if config.as_of:
+    clock = date.parse(config.as_of).ms
+
+action escape(value):
+    value = replace_all(value, "&", "&amp;")
+    value = replace_all(value, "<", "&lt;")
+    value = replace_all(value, ">", "&gt;")
+    value = replace_all(value, "'", "&#39;")
+    return replace_all(value, "\"", "&quot;")
+
+action slug(value, path):
+    if !value or !json.stringify(value).startsWith("\"") or !regex_match(value, "^[a-z0-9]+(-[a-z0-9]+)*$"):
+        fail(path + ": expected a lowercase slug")
+    return value
+
+action read_post(path):
+    raw = replace_all(file.read(path), "\r\n", "\n")
+    chunks = raw.slice(4).split("\n---\n")
+    if !raw.startsWith("---\n") or chunks.length < 2:
+        fail(path + ": missing YAML delimiters")
+    meta = yaml.parse(chunks[0])
+    if meta.draft === true:
+        return null
+    if meta.draft !== false:
+        fail(path + ": draft must be true or false")
+    time = date.parse(meta.date)
+    if time.ms > clock:
+        return null
+    if !meta.title or !meta.description or !meta.title.trim() or !meta.description.trim():
+        fail(path + ": title and description are required")
+    tags = meta.tags ?? []
+    if !json.stringify(tags).startsWith("["):
+        fail(path + ": expected a tag list")
+    groups = ["category/" + slug(meta.category, path) + "/"]
+    for tag in tags:
+        key = "tag/" + slug(tag, path) + "/"
+        if !groups.includes(key):
+            groups.push(key)
+    url = "posts/" + slug(meta.slug, path) + "/"
+    body = markdown.render(chunks.slice(1).join("\n---\n"))
+    return {title:meta.title, description:meta.description, time:time, path:url, groups:groups, body:body}
+
+posts = []
+for name in file.list(config.posts_dir):
+    if name.endsWith(".md"):
+        post = read_post(config.posts_dir + "/" + name)
+        if post:
+            if posts.some(p => p.path == post.path):
+                fail("Duplicate published path " + post.path)
+            position = posts.findIndex(p => p.time.ms < post.time.ms)
+            if position < 0:
+                posts.push(post)
+            else:
+                posts = insert_at(posts, position, post)
+
+action link(url, label):
+    return "<a href='" + escape(url) + "'>" + escape(label) + "</a>"
+
+action byline(item):
+    links = [item.time.date]
+    for group in item.groups:
+        label = group.split("/")[1]
+        if group.startsWith("tag/"):
+            label = "#" + label
+        links.push(link(root + group, label))
+    return "<small>" + links.join(" · ") + "</small>"
+
+header = link(root, config.title) + link(root + "feed.xml", "RSS")
+if config.home_url:
+    if !regex_match(config.home_url, "^(/|https?://)"):
+        fail("Expected a root-relative or HTTP(S) home_url")
+    header = link(config.home_url, config.home_label ?? "Home") + header
+files = []
+action page(path, heading, summary, content):
+    title = escape(heading)
+    description = escape(summary)
+    canonical = escape(base + path)
+    html = "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+    html += "<title>" + title + " | " + escape(config.title) + "</title><meta name='description' content='" + description + "'>"
+    html += "<link rel='canonical' href='" + canonical + "'><meta property='og:title' content='" + title + "'><meta property='og:description' content='" + description + "'><meta property='og:url' content='" + canonical + "'>"
+    html += "<link rel='alternate' type='application/rss+xml' href='" + escape(root) + "feed.xml'><style>" + style + "</style>"
+    html += "<header>" + header + "</header><main><h1>" + title + "</h1>"
+    files.push({path:path + "index.html", text:html + content + "</main></html>"})
+
+action listing(group, number):
+    return number == 1 ? group : group + "page/" + number + "/"
+
+action archive(group, items):
+    title = "Latest posts"
+    if group:
+        title = (group.startsWith("tag/") ? "Tag" : "Category") + " · " + group.split("/")[1]
+    for start in range(0, max(1, items.length), size):
+        number = start / size + 1
+        content = "<p>" + escape(config.description) + "</p>"
+        for entry in items.slice(start, start + size):
+            content += "<article>" + byline(entry) + "<h2>" + link(root + entry.path, entry.title) + "</h2><p>" + escape(entry.description) + "</p></article>"
+        nav = ""
+        if start > 0:
+            nav += link(root + listing(group, number - 1), "Newer")
+        if start + size < items.length:
+            nav += link(root + listing(group, number + 1), "Older")
+        heading = number == 1 ? title : title + " · Page " + number
+        page(listing(group, number), heading, config.description, content + "<nav>" + nav + "</nav>")
+
+action fields(title, description, url):
+    return "<title>" + escape(title) + "</title><description>" + escape(description) + "</description><link>" + escape(url) + "</link>"
+
+rss = "<?xml version='1.0' encoding='utf-8'?><rss version='2.0'><channel>"
+rss += fields(config.title, config.description, base)
+groups = []
+index = []
+for post in posts:
+    page(post.path, post.title, post.description, byline(post) + "<article>" + post.body + "</article>")
+    index.push({title:post.title, description:post.description, url:root + post.path, date:post.time.date})
+    rss += "<item>" + fields(post.title, post.description, base + post.path)
+    rss += "<guid>" + escape(base + post.path) + "</guid><pubDate>" + post.time.rss + "</pubDate></item>"
+    for group in post.groups:
+        if !groups.includes(group):
+            groups.push(group)
+archive("", posts)
+for group in groups:
+    archive(group, posts.filter(p => p.groups.includes(group)))
+files.push({path:"feed.xml", text:rss + "</channel></rss>"})
+files.push({path:"posts.json", text:json.stringify(index)})
+file.publish(config.output, files)
+stdio -> "Built {posts.length} posts in {config.output}"

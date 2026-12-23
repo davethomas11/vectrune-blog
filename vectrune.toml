@@ -9,4 +9,7 @@ readme = "README.md"
 [exports]
 vectrune-blog = "vectrune-blog.rune"
 
+[compatibility]
+vectrune = ">=0.4.1"
+
 [dependencies]

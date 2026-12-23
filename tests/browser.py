@@ -26,4 +26,8 @@ with sync_playwright() as driver:
     page.get_by_text("Discard changes and continue").click()
     page.get_by_text("Opened Markdown.", exact=False).wait_for()
     assert "draft: true" in page.locator("#source").input_value()
+    page.goto(Path("usage.html").resolve().as_uri())
+    page.get_by_role("link", name="Example post").wait_for()
+    page.get_by_role("link", name="Example blog").click()
+    assert page.url.endswith("#example")
     browser.close()

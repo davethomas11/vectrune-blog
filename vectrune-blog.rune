@@ -26,3 +26,15 @@ view:
                 blockquote "{line.slice(2)}"
             else:
                 p "{line}"
+
+@Component/BlogLink
+props: [url, label]
+view:
+    a .blog-link href="{url}" "{label}"
+
+@Component/BlogList
+props: [posts]
+view:
+    div .blog-list:
+        for post in posts:
+            BlogCard heading="{post.title}" description="{post.description}" url="{post.url}"

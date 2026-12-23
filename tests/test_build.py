@@ -1,26 +1,57 @@
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from xml.etree import ElementTree as XML
 
-from build import build, timestamp
+
+def build(instant):
+    source = Path("site.rune")
+    base = source.read_text().split("@Site")[0]
+    source.write_text(base + f"""@Site
+title = Writing
+description = Test
+page_size = 1
+url = https://example.org/blog
+home_url = /
+posts_dir = posts
+output = _site/blog
+style = journal
+as_of = {instant}
+""")
+    result = subprocess.run([os.getenv("VECTRUNE", "vectrune"), "build.vect"],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(result.stderr)
 
 
 class Publishing(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        for file in ("site.css", "render.vect"):
+        for file in ("site.rune", "build.vect"):
             shutil.copy(file, tmp.name)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(tmp.name)
         Path("posts").mkdir()
-        Path("site.json").write_text(json.dumps(dict(
-            title="Writing", description="Test", page_size=1, url="https://example.org/blog")))
-        self.site = Path("_site")
+        theme = Path("site.rune")
+        theme.write_text("#!RUNE\n@Style/journal" + theme.read_text().split("@Style/journal")[1])
+        self.site = Path("_site/blog")
+        self.site.parent.mkdir()
+        self.host = self.site.parent / "index.html"
+        self.host.write_text("host site")
+
+    def test_empty_mount(self):
+        build("2025-02-01")
+        self.assertEqual(self.host.read_text(), "host site")
+        self.assertEqual(json.loads((self.site / "posts.json").read_text()), [])
+        html = (self.site / "index.html").read_text()
+        self.assertIn("href='/blog/feed.xml'", html)
+        self.assertIn("href='/'", html)
+        self.assertIn("max-width: 42rem", html)
 
     def post(self, name, date, draft="false", slug=None):
         Path(f"posts/{name}.md").write_text(f"""---
@@ -35,15 +66,21 @@ description: 'A "quote"'
 **hello** <script>bad()</script>
 """)
 
+    def test_quoted_false_is_not_publish_consent(self):
+        self.post("hidden", "2025-01-01", '"false"')
+        with self.assertRaisesRegex(ValueError, "draft must"):
+            build("2025-02-01")
+        self.assertFalse(self.site.exists())
+
     def test_release_and_removal(self):
         self.post("first", "2025-02-01")
         self.post("secret", "2024-01-01", "true")
         self.post("later", "2025-02-02T01:00:00+01:00")
-        build(timestamp("2025-02-01T23:59:59Z"))
+        build("2025-02-01T23:59:59Z")
         for file in self.site.rglob("*"):
             if file.is_file():
                 self.assertNotRegex(file.read_text(), "secret|later")
-        build(timestamp("2025-02-02"))
+        build("2025-02-02")
         for section in ("", "category/notes", "tag/news"):
             archive = self.site / section
             self.assertIn("later &amp; more", (archive / "index.html").read_text())
@@ -53,19 +90,22 @@ description: 'A "quote"'
         self.assertIn("<strong>hello</strong>", page)
         self.assertNotIn("<script>", page)
         self.assertIn("A &quot;quote&quot;", page)
+        cards = json.loads((self.site / "posts.json").read_text())
+        self.assertEqual([c["url"] for c in cards], ["/blog/posts/later/", "/blog/posts/first/"])
+        self.assertEqual(self.host.read_text(), "host site")
         feed = XML.parse(self.site / "feed.xml")
         self.assertEqual(feed.findtext("channel/item/title"), "later & more")
         self.post("later", "2025-02-02", "true")
-        build(timestamp("2025-02-03"))
+        build("2025-02-03")
         self.assertFalse((self.site / "posts/later").exists())
         self.assertFalse((self.site / "page/2").exists())
         self.assertNotIn("later", (self.site / "feed.xml").read_text())
 
     def test_invalid_build_preserves_previous_site(self):
         self.post("original", "2020-01-01")
-        build(timestamp("2025-01-01"))
+        build("2025-01-01")
         for invalid in ["original", "../escape"]:
             self.post("invalid", "2020-01-01", slug=invalid)
             with self.assertRaises(ValueError):
-                build(timestamp("2025-01-01"))
+                build("2025-01-01")
             self.assertTrue((self.site / "posts/original/index.html").exists())

@@ -1,0 +1,77 @@
+#!RUNE
+@Site
+title = Field notes
+description = Essays on writing and building with Vectrune.
+url = https://example.com
+page_size = 6
+posts_dir = posts
+output = _site
+style = journal
+
+@App
+name = Theme preview
+type = REST
+
+@Frontend
+type = rune-web
+path = %ROOT%
+page = sample
+
+@Page/sample
+title = Theme preview
+style = journal
+view:
+    header "Field notes"
+    main:
+        h1 "A quieter way to publish"
+        article:
+            small "Journal"
+            p "Sample post"
+            blockquote "A document you can take with you."
+
+@Style/journal
+rules:
+    body:
+        max-width = 42rem
+        margin = auto
+        padding = 4vw 6vw
+        background = #fcfaf4
+        color = #213a34
+        font-size = 1.2rem
+        line-height = 1.65
+        font-family = Georgia, serif
+    header, nav:
+        display = flex
+        justify-content = space-between
+        font-size = 1rem
+        font-weight = bold
+        font-family = system-ui
+    header:
+        padding-bottom = 1.5rem
+        border-bottom = 2px solid
+    h1, h2:
+        line-height = 1.13
+        letter-spacing = -.03em
+        overflow-wrap = anywhere
+    h1:
+        font-size = clamp(2.3rem,6vw,4rem)
+    a:
+        color = #13624e
+        text-underline-offset = .18em
+    article:
+        border-top = 1px solid #d7dfd8
+        margin = 2rem 0
+        padding-top = 1.5rem
+        overflow-wrap = anywhere
+    small:
+        font-size = .9rem
+        font-family = system-ui
+        color = #835336
+    blockquote:
+        border-left = 3px solid #b57547
+        padding-left = 1rem
+        margin-left = 0
+    img:
+        max-width = 100%
+    pre:
+        overflow = auto
