@@ -1,14 +1,17 @@
 #!RUNE
-import "../vectrune-blog.rune"
+import "../editor/editor.rune"
 
-@App
-name = vectrune-blog smoke test
-type = REST
-
-@Test/ListPosts
+@Test/Desk
+type = logic
+page = desk
 run:
-    request = { method: "GET", path: "/blog/posts" }
-    res = test-request request
-    assert res.status == 200
-    assert res.body.posts[0].slug == "welcome"
-    assert res.body.posts[0].title == "Welcome"
+    invoke edit "New text"
+    invoke loaded ["Stale",0]
+    assert state.source == "New text"
+    invoke loaded ["Fresh",1]
+    assert state.confirming == true
+    assert state.source == "New text"
+    invoke acceptPost
+    assert state.source == "Fresh"
+    invoke newPost
+    assert state.source contains "draft: true"

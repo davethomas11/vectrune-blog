@@ -1,7 +1,8 @@
 #!RUNE
+import "../vectrune-blog.rune"
 
 @App
-name = vectrune-blog usage guide
+name = Vectrune blog
 type = REST
 
 @Frontend
@@ -10,16 +11,23 @@ path = %ROOT%
 page = home
 
 @Page/home
-title = vectrune-blog usage guide
+title = Vectrune blog
 view:
     main:
-        h1 "vectrune-blog usage guide"
-        p "GET /blog/posts returns a JSON posts array with a sample post containing slug, title and body."
-        h2 "Install from a sibling app directory"
+        h1 "Vectrune blog"
+        p "Write Markdown offline. Build a static site with no database."
+        h2 "Open the editor"
         pre:
-            code "vectrune deps install ../vectrune-blog"
-        h2 "Use the route"
-        p "Add this import to a Rune REST app."
+            code "vectrune editor/editor.rune -o html > desk.html"
+        p "Open desk.html, edit the front matter and download your post into posts/. Set draft to false to publish on the next build at or after its date."
+        h2 "Build from the repository root"
         pre:
-            code "import \"pkg:vectrune-blog/vectrune-blog.rune\""
-        p "Start the app and send a GET request to /blog/posts."
+            code "python3 -m pip install -r requirements.txt"
+        pre:
+            code "python3 build.py"
+        p "Set the production URL in site.json. Deploy only _site/."
+        h2 "Rune-Web components"
+        BlogByline category="journal" date="2026-01-01"
+        BlogCard heading="Example post" description="A reusable linked summary." url="#example"
+        div #example:
+            BlogPreview body="## Example"

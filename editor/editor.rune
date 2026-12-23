@@ -1,0 +1,180 @@
+#!RUNE
+import "../vectrune-blog.rune"
+
+@App
+name = Blog desk
+type = REST
+
+@Frontend
+type = rune-web
+path = %ROOT%
+page = desk
+
+@Page/desk
+title = Blog desk
+style = desk
+logic = desk
+on_mount = init
+view:
+    main:
+        header:
+            strong "Vectrune / Blog desk"
+            button click="newPost" "New post"
+            input #open type=file accept=".md,.markdown" aria-label="Open Markdown" change="openFile"
+            button click="save" "Save locally"
+            button .accent click="exportPost" "Download .md"
+        p role=status "{notice}"
+        if confirming:
+            div:
+                button click="acceptPost" "Discard changes and continue"
+                button click="cancelPost" "Keep editing"
+        div .panes:
+            section:
+                label for="source" "Markdown & front matter"
+                textarea #source spellcheck=true on_input="edit(this.value)" "{source}"
+            section:
+                strong "Reading preview"
+                BlogByline category="{field('category')}" date="{field('date')}"
+                h1 "{field('title')}"
+                BlogPreview body="{content(source)}"
+        p "Preview shows headings and quotes. Build the site for full Markdown. Set draft to false when ready."
+
+@Logic/desk
+state:
+    starter = "---\ntitle: Untitled\nslug: untitled\ndescription: A short introduction\ndate: 2026-12-23\ndraft: true\ncategory: notes\ntags: [writing]\n---\n\n## First thoughts\n\nStart writing here."
+    source = ""
+    dirty = false
+    pending = ""
+    confirming = false
+    notice = "One local draft slot. Download your work before opening another file."
+    ticket = 0
+
+func content(raw):
+    local parts = raw.split("\n---\n")
+    return parts.length > 1 ? parts.slice(1).join("\n---\n") : raw
+
+func field(key):
+    for line, i in source.split("\n"):
+        if line == "---" and i > 0:
+            break
+        if line.startsWith(key + ":"):
+            return line.slice(key.length + 1).trim()
+    return ""
+
+action init:
+    source = starter
+    local saved = storage.get("blog.desk.v1")
+    if saved:
+        source = saved
+        notice = "Restored your local draft."
+
+action newPost:
+    ticket += 1
+    call loaded starter, ticket
+
+action acceptPost:
+    source = pending
+    pending = ""
+    dirty = false
+    confirming = false
+    notice = "Opened Markdown. Downloads leave the original unchanged."
+
+action cancelPost:
+    pending = ""
+    confirming = false
+    notice = "Kept current draft."
+
+action edit(value):
+    dirty = true
+    confirming = false
+    ticket += 1
+    source = value
+    notice = "Unsaved changes. Download a copy for your posts folder."
+
+action save:
+    storage.set("blog.desk.v1", source)
+    if storage.get("blog.desk.v1") == source:
+        dirty = false
+        notice = "Saved in this browser."
+    else:
+        notice = "Storage unavailable. Download your Markdown instead."
+
+action openFile:
+    ticket += 1
+    file.read_text("open", "loaded", ticket)
+
+action loaded(raw, id):
+    if id == ticket:
+        if raw == null:
+            notice = "Could not read this file."
+        else:
+            pending = replace_all(raw, "\r\n", "\n")
+            if dirty:
+                confirming = true
+                notice = "Replace unsaved changes?"
+            else:
+                call acceptPost
+
+action exportPost:
+    local slug = field("slug")
+    if regex_match(slug, "^[a-z0-9]+(-[a-z0-9]+)*$"):
+        dirty = false
+        download(slug + ".md", source)
+        notice = "Place the downloaded file in posts/ and rebuild."
+    else:
+        notice = "Use a slug with lowercase letters, digits and single hyphens."
+
+@Style/desk
+rules:
+    *:
+        box-sizing = border-box
+    body:
+        background = #f4f3eb
+        color = #203e38
+        font-family = system-ui, sans-serif
+        margin = 0
+    main:
+        max-width = 1320px
+        margin = auto
+        padding = 3vw
+    header, .panes:
+        display = flex
+        flex-wrap = wrap
+        align-items = center
+        gap = 16px
+    header strong:
+        margin-right = auto
+        font-size = 23px
+    button:
+        background = white
+        color = #145948
+        border = 1px solid #145948
+        padding = 12px 18px
+        border-radius = 7px
+        cursor = pointer
+    .accent:
+        color = white
+        background = #145948
+    .panes:
+        align-items = stretch
+    section:
+        flex = 1 1 380px
+        min-width = 0
+        background = #fffefa
+        border-radius = 12px
+        padding = 22px
+        overflow-wrap = anywhere
+    textarea:
+        width = 100%
+        height = 60vh
+        margin-top = 16px
+        padding = 14px
+        border = 1px solid #ccd5cc
+        font = 15px/1.65 monospace
+    .reading, h1:
+        font-family = Georgia, serif
+        line-height = 1.6
+    .reading:
+        font-size = 19px
+    .byline:
+        color = #906039

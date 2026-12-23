@@ -1,0 +1,25 @@
+#!VECT
+# The build host supplies escaped metadata, safe Markdown HTML and output paths.
+input <- stdio
+site = json.parse(input)
+
+action anchor(url, label):
+    return "<a href='" + url + "'>" + label + "</a>"
+
+action byline(post):
+    return "<small>" + post.date + " · " + post.links + "</small>"
+
+for page in site.pages:
+    html = "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+    html += "<title>" + page.title + " | " + site.title + "</title><meta name='description' content='" + page.description + "'>"
+    html += "<link rel='canonical' href='" + page.canonical + "'><meta property='og:title' content='" + page.title + "'><meta property='og:description' content='" + page.description + "'><meta property='og:url' content='" + page.canonical + "'>"
+    html += "<link rel='alternate' type='application/rss+xml' href='" + site.root + "feed.xml'><style>" + site.css + "</style>"
+    html += "<header>" + anchor(site.root, site.title) + anchor(site.root + "feed.xml", "RSS") + "</header><main><h1>" + page.title + "</h1>"
+    if page.single:
+        html += byline(page.post) + "<article>" + page.post.body + "</article>"
+    else:
+        html += "<p>" + page.description + "</p>"
+        for post in page.posts:
+            html += "<article>" + byline(post) + "<h2>" + anchor(post.url, post.title) + "</h2><p>" + post.description + "</p></article>"
+        html += "<nav>" + page.navigation + "</nav>"
+    file.write(page.output, html + "</main></html>")

@@ -3,7 +3,7 @@ version = 1
 [package]
 name = "vectrune-blog"
 version = "0.1.0"
-description = "Read-only blog feed for Vectrune REST apps"
+description = "Static Markdown blog and offline Rune-Web editor"
 readme = "README.md"
 
 [exports]

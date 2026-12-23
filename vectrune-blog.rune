@@ -1,5 +1,28 @@
 #!RUNE
 
-@Route/GET/blog/posts
-run:
-    respond 200 { posts: [{ slug: "welcome", title: "Welcome", body: "This is the first post." }] }
+@Component/BlogCard
+props: [heading, description, url]
+view:
+    article .blog-card:
+        h2:
+            a href="{url}" "{heading}"
+        p "{description}"
+
+@Component/BlogByline
+props: [category, date]
+view:
+    p .byline "{category} · {date}"
+
+@Component/BlogPreview
+props: [body]
+view:
+    article .reading:
+        for line in body.split("\n"):
+            if line.startsWith("## "):
+                h2 "{line.slice(3)}"
+            else if line.startsWith("# "):
+                h1 "{line.slice(2)}"
+            else if line.startsWith("> "):
+                blockquote "{line.slice(2)}"
+            else:
+                p "{line}"
