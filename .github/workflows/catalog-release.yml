@@ -1,0 +1,28 @@
+name: Submit release to Vectrune catalog
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Already published Git tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    uses: davethomas11/vectrune/.github/workflows/catalog-submission.yml@77012d49a8b2040a455cde1467fc0cce77c4ff1a
+    with:
+      package: ${{ vars.VECTRUNE_CATALOG_PACKAGE_ID || 'vectrune-blog' }}
+      tag: ${{ inputs.tag || github.event.release.tag_name }}
+      fork: ${{ vars.VECTRUNE_CATALOG_FORK }}
+      promote: ${{ vars.VECTRUNE_CATALOG_PROMOTE == 'true' }}
+    secrets:
+      catalog_token: ${{ secrets.VECTRUNE_CATALOG_TOKEN }}

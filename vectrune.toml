@@ -1,0 +1,12 @@
+version = 1
+
+[package]
+name = "vectrune-blog"
+version = "0.1.0"
+description = "Read-only blog feed for Vectrune REST apps"
+readme = "README.md"
+
+[exports]
+vectrune-blog = "vectrune-blog.rune"
+
+[dependencies]

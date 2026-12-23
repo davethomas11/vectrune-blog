@@ -1,0 +1,14 @@
+#!RUNE
+import "../vectrune-blog.rune"
+
+@App
+name = vectrune-blog smoke test
+type = REST
+
+@Test/ListPosts
+run:
+    request = { method: "GET", path: "/blog/posts" }
+    res = test-request request
+    assert res.status == 200
+    assert res.body.posts[0].slug == "welcome"
+    assert res.body.posts[0].title == "Welcome"

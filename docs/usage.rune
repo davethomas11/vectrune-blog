@@ -1,0 +1,25 @@
+#!RUNE
+
+@App
+name = vectrune-blog usage guide
+type = REST
+
+@Frontend
+type = rune-web
+path = %ROOT%
+page = home
+
+@Page/home
+title = vectrune-blog usage guide
+view:
+    main:
+        h1 "vectrune-blog usage guide"
+        p "GET /blog/posts returns a JSON posts array with a sample post containing slug, title and body."
+        h2 "Install from a sibling app directory"
+        pre:
+            code "vectrune deps install ../vectrune-blog"
+        h2 "Use the route"
+        p "Add this import to a Rune REST app."
+        pre:
+            code "import \"pkg:vectrune-blog/vectrune-blog.rune\""
+        p "Start the app and send a GET request to /blog/posts."

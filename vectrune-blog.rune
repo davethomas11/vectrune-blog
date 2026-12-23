@@ -1,0 +1,5 @@
+#!RUNE
+
+@Route/GET/blog/posts
+run:
+    respond 200 { posts: [{ slug: "welcome", title: "Welcome", body: "This is the first post." }] }
