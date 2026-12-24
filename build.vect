@@ -73,8 +73,11 @@ action read_post(path):
         if !groups.includes(key):
             groups.push(key)
     url = "posts/" + slug(meta.slug, path) + "/"
+    image = meta.image ?? ""
+    if image and (!json.stringify(image).startsWith("\"") or !regex_match(image, "^https?://")):
+        fail(path + ": image must be an absolute HTTP(S) URL")
     body = video_block(meta, path) + markdown.render(chunks.slice(1).join("\n---\n"))
-    return {title:meta.title, description:meta.description, time:time, path:url, groups:groups, body:body}
+    return {title:meta.title, description:meta.description, time:time, path:url, groups:groups, body:body, image:image}
 
 posts = []
 for name in file.list(config.posts_dir):
@@ -107,13 +110,31 @@ if config.home_url:
         fail("Expected a root-relative or HTTP(S) home_url")
     header = link(config.home_url, config.home_label ?? "Home") + header
 files = []
-action page(path, heading, summary, content):
+action page(path, heading, summary, content, post):
     title = escape(heading)
     description = escape(summary)
     canonical = escape(base + path)
+    og_type = post ? "article" : "website"
+    og_img = (post and post.image) ? post.image : (config.og_image ?? "")
     html = "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
     html += "<title>" + title + " | " + escape(config.title) + "</title><meta name='description' content='" + description + "'>"
-    html += "<link rel='canonical' href='" + canonical + "'><meta property='og:title' content='" + title + "'><meta property='og:description' content='" + description + "'><meta property='og:url' content='" + canonical + "'>"
+    html += "<link rel='canonical' href='" + canonical + "'><meta property='og:type' content='" + og_type + "'><meta property='og:site_name' content='" + escape(config.title) + "'>"
+    html += "<meta property='og:title' content='" + title + "'><meta property='og:description' content='" + description + "'><meta property='og:url' content='" + canonical + "'>"
+    if og_img:
+        html += "<meta property='og:image' content='" + escape(og_img) + "'>"
+    if post:
+        html += "<meta property='article:published_time' content='" + escape(post.time.date) + "'>"
+    tw_card = og_img ? "summary_large_image" : "summary"
+    html += "<meta name='twitter:card' content='" + tw_card + "'><meta name='twitter:title' content='" + title + "'><meta name='twitter:description' content='" + description + "'>"
+    if og_img:
+        html += "<meta name='twitter:image' content='" + escape(og_img) + "'>"
+    if post:
+        ld = {"@context":"https://schema.org", "@type":"BlogPosting", headline:post.title, description:post.description, datePublished:post.time.date, url:base + path, mainEntityOfPage:base + path}
+        if config.author:
+            ld = { ...ld, author:{"@type":"Person", name:config.author} }
+        if og_img:
+            ld = { ...ld, image:og_img }
+        html += "<script type='application/ld+json'>" + replace_all(json.stringify(ld), "</", "<\\/") + "</script>"
     html += "<link rel='alternate' type='application/rss+xml' href='" + escape(root) + "feed.xml'><style>" + style + "</style>"
     html += "<header>" + header + "</header><main><h1>" + title + "</h1>"
     files.push({path:path + "index.html", text:html + content + "</main></html>"})
@@ -156,17 +177,20 @@ action archive(group, items):
             nav += link(root + listing(group, number + 1), "Older")
         extra = (!group and number == 1) ? earlier_writing_block() : ""
         heading = number == 1 ? title : title + " · Page " + number
-        page(listing(group, number), heading, config.description, content + "<nav>" + nav + "</nav>" + extra)
+        page(listing(group, number), heading, config.description, content + "<nav>" + nav + "</nav>" + extra, null)
 
 action fields(title, description, url):
     return "<title>" + escape(title) + "</title><description>" + escape(description) + "</description><link>" + escape(url) + "</link>"
 
 rss = "<?xml version='1.0' encoding='utf-8'?><rss version='2.0'><channel>"
 rss += fields(config.title, config.description, base)
+sitemap = "<?xml version='1.0' encoding='utf-8'?><urlset xmlns='http://www.sitemaps.org/schemas/sitemap/0.9'>"
+sitemap += "<url><loc>" + escape(base) + "</loc></url>"
 groups = []
 index = []
 for post in posts:
-    page(post.path, post.title, post.description, byline(post) + "<article>" + post.body + "</article>")
+    page(post.path, post.title, post.description, byline(post) + "<article>" + post.body + "</article>", post)
+    sitemap += "<url><loc>" + escape(base + post.path) + "</loc><lastmod>" + escape(post.time.date) + "</lastmod></url>"
     index.push({title:post.title, description:post.description, url:root + post.path, date:post.time.date})
     rss += "<item>" + fields(post.title, post.description, base + post.path)
     rss += "<guid>" + escape(base + post.path) + "</guid><pubDate>" + post.time.rss + "</pubDate></item>"
@@ -175,8 +199,10 @@ for post in posts:
             groups.push(group)
 archive("", posts)
 for group in groups:
+    sitemap += "<url><loc>" + escape(base + group) + "</loc></url>"
     archive(group, posts.filter(p => p.groups.includes(group)))
 files.push({path:"feed.xml", text:rss + "</channel></rss>"})
+files.push({path:"sitemap.xml", text:sitemap + "</urlset>"})
 files.push({path:"posts.json", text:json.stringify(index)})
 file.publish(config.output, files)
 stdio -> "Built {posts.length} posts in {config.output}"

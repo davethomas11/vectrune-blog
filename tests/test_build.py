@@ -161,3 +161,36 @@ earlier_writing = [{"title": "Old Post", "url": "https://medium.com/@test/old-po
         self.assertIn("Earlier writing", index_html)
         self.assertIn("https://medium.com/@test/old-post", index_html)
         self.assertIn("2017-06-24 · Medium", index_html)
+
+    def test_seo_metadata_and_sitemap(self):
+        self.post("seo", "2025-02-01")
+        source = Path("site.rune")
+        base = source.read_text().split("@Site")[0]
+        source.write_text(base + """@Site
+title = Writing
+description = Test
+page_size = 6
+url = https://example.org/blog
+home_url = /
+posts_dir = posts
+output = _site/blog
+style = journal
+as_of = 2025-03-01
+author = Dave Thomas
+og_image = https://example.org/og.png
+""")
+        result = subprocess.run([os.getenv("VECTRUNE", "vectrune"), "build.vect"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        post_html = (self.site / "posts/seo/index.html").read_text()
+        self.assertIn("<meta property='og:type' content='article'>", post_html)
+        self.assertIn("<meta property='og:image' content='https://example.org/og.png'>", post_html)
+        self.assertIn("<meta name='twitter:card' content='summary_large_image'>", post_html)
+        self.assertIn("<meta property='article:published_time' content='2025-02-01'>", post_html)
+        self.assertIn("application/ld+json", post_html)
+        self.assertIn('"@type":"BlogPosting"', post_html)
+        self.assertIn('"name":"Dave Thomas"', post_html)
+        sitemap = XML.parse(self.site / "sitemap.xml")
+        locs = [el.text for el in sitemap.findall(".//{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+        self.assertIn("https://example.org/blog/", locs)
+        self.assertIn("https://example.org/blog/posts/seo/", locs)
