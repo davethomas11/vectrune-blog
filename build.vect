@@ -27,6 +27,28 @@ action slug(value, path):
         fail(path + ": expected a lowercase slug")
     return value
 
+action video_block(meta, path):
+    if !meta.video:
+        return ""
+    src = meta.video
+    if !json.stringify(src).startsWith("\""):
+        fail(path + ": video must be a string URL or path")
+    embed = ""
+    yt = regex_match(src, "^https://(?:www\\.)?(?:youtube\\.com/(?:watch\\?v=|embed/|shorts/)|youtu\\.be/)([A-Za-z0-9_-]{11})(?:[?&#/].*)?$")
+    if yt:
+        embed = "<div class='video-embed'><iframe src='https://www.youtube-nocookie.com/embed/" + escape(yt[1]) + "' title='" + escape(meta.title) + "' loading='lazy' allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture' allowfullscreen></iframe></div>"
+    else if regex_match(src, "^(https?://|/|[a-zA-Z0-9._-]+/)[^\\s<>\"']+\\.(mp4|webm|ogg|mov)(\\?[^\\s<>\"']*)?$") and !src.includes(".."):
+        poster = ""
+        if meta.video_poster:
+            if !json.stringify(meta.video_poster).startsWith("\"") or meta.video_poster.includes("..") or !regex_match(meta.video_poster, "^(https?://|/|[a-zA-Z0-9._-]+/)"):
+                fail(path + ": invalid video_poster")
+            poster = " poster='" + escape(meta.video_poster) + "'"
+        embed = "<video controls playsinline preload='metadata'" + poster + " src='" + escape(src) + "'></video>"
+    else:
+        fail(path + ": video must be an HTTP(S)/relative .mp4/.webm/.ogg/.mov URL or YouTube URL")
+    caption = meta.video_caption ? "<figcaption>" + escape(meta.video_caption) + "</figcaption>" : ""
+    return "<figure class='post-video'>" + embed + caption + "</figure>"
+
 action read_post(path):
     raw = replace_all(file.read(path), "\r\n", "\n")
     chunks = raw.slice(4).split("\n---\n")
@@ -51,7 +73,7 @@ action read_post(path):
         if !groups.includes(key):
             groups.push(key)
     url = "posts/" + slug(meta.slug, path) + "/"
-    body = markdown.render(chunks.slice(1).join("\n---\n"))
+    body = video_block(meta, path) + markdown.render(chunks.slice(1).join("\n---\n"))
     return {title:meta.title, description:meta.description, time:time, path:url, groups:groups, body:body}
 
 posts = []
@@ -99,6 +121,25 @@ action page(path, heading, summary, content):
 action listing(group, number):
     return number == 1 ? group : group + "page/" + number + "/"
 
+action earlier_writing_block():
+    items = config.earlier_writing
+    if !items or !items.length:
+        return ""
+    if !json.stringify(items).startsWith("["):
+        fail("earlier_writing in @Site must be a list")
+    out = "<section class='earlier-writing'><h2>Earlier writing</h2><ul>"
+    for item in items:
+        if !item.title or !item.url or !regex_match(item.url, "^https?://"):
+            fail("Each earlier_writing entry requires title and an HTTP(S) url")
+        meta_parts = []
+        if item.date:
+            meta_parts.push(escape(item.date))
+        if item.source:
+            meta_parts.push(escape(item.source))
+        suffix = meta_parts.length ? " <small>" + meta_parts.join(" · ") + "</small>" : ""
+        out += "<li><a href='" + escape(item.url) + "' rel='noopener noreferrer'>" + escape(item.title) + "</a>" + suffix + "</li>"
+    return out + "</ul></section>"
+
 action archive(group, items):
     title = "Latest posts"
     if group:
@@ -113,8 +154,9 @@ action archive(group, items):
             nav += link(root + listing(group, number - 1), "Newer")
         if start + size < items.length:
             nav += link(root + listing(group, number + 1), "Older")
+        extra = (!group and number == 1) ? earlier_writing_block() : ""
         heading = number == 1 ? title : title + " · Page " + number
-        page(listing(group, number), heading, config.description, content + "<nav>" + nav + "</nav>")
+        page(listing(group, number), heading, config.description, content + "<nav>" + nav + "</nav>" + extra)
 
 action fields(title, description, url):
     return "<title>" + escape(title) + "</title><description>" + escape(description) + "</description><link>" + escape(url) + "</link>"

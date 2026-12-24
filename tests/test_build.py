@@ -109,3 +109,55 @@ description: 'A "quote"'
             with self.assertRaises(ValueError):
                 build("2025-01-01")
             self.assertTrue((self.site / "posts/original/index.html").exists())
+
+    def test_video_and_earlier_writing(self):
+        Path("posts/demo.md").write_text("""---
+title: Video post
+slug: video-post
+date: 2025-02-01
+draft: false
+category: notes
+tags: [video]
+description: Has a video
+video: /blog/media/demo.mp4
+video_caption: Walkthrough clip
+---
+Body text.
+""")
+        Path("posts/yt.md").write_text("""---
+title: YouTube post
+slug: yt-post
+date: 2025-02-02
+draft: false
+category: notes
+description: Embedded YouTube
+video: https://youtu.be/dQw4w9WgXcQ
+---
+Body text.
+""")
+        source = Path("site.rune")
+        base = source.read_text().split("@Site")[0]
+        source.write_text(base + """@Site
+title = Writing
+description = Test
+page_size = 6
+url = https://example.org/blog
+home_url = /
+posts_dir = posts
+output = _site/blog
+style = journal
+as_of = 2025-03-01
+earlier_writing = [{"title": "Old Post", "url": "https://medium.com/@test/old-post", "date": "2017-06-24", "source": "Medium"}]
+""")
+        result = subprocess.run([os.getenv("VECTRUNE", "vectrune"), "build.vect"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        demo_html = (self.site / "posts/video-post/index.html").read_text()
+        self.assertIn("<video controls playsinline preload='metadata' src='/blog/media/demo.mp4'></video>", demo_html)
+        self.assertIn("<figcaption>Walkthrough clip</figcaption>", demo_html)
+        yt_html = (self.site / "posts/yt-post/index.html").read_text()
+        self.assertIn("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", yt_html)
+        index_html = (self.site / "index.html").read_text()
+        self.assertIn("Earlier writing", index_html)
+        self.assertIn("https://medium.com/@test/old-post", index_html)
+        self.assertIn("2017-06-24 · Medium", index_html)
